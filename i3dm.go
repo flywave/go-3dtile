@@ -3,6 +3,7 @@ package tile3d
 import (
 	"bytes"
 	"encoding/binary"
+	"strings"
 	"io"
 
 	"github.com/flywave/gltf"
@@ -253,6 +254,40 @@ type I3dm struct {
 	Model        *gltf.Document
 }
 
+// NewI3dm 构造合法 i3dm (magic/version/缺省内嵌 glb);
+// 外链模板模式: Header.GltfFormat = 0 + GltfUri
+func NewI3dm() *I3dm {
+	m := &I3dm{}
+	m.FeatureTable.Header = make(map[string]interface{})
+	m.FeatureTable.Header[I3DM_PROP_INSTANCES_LENGTH] = 0
+	mg := []byte(I3DM_MAGIC)
+	m.Header.Magic[0] = mg[0]
+	m.Header.Magic[1] = mg[1]
+	m.Header.Magic[2] = mg[2]
+	m.Header.Magic[3] = mg[3]
+	m.Header.Version = 1
+	m.Header.GltfFormat = 1
+	return m
+}
+
+// GetInstancesLength 实例数 (i3dm 的 batch 长度语义 = INSTANCES_LENGTH,
+// 与 b3dm/pnts 的 BATCH_LENGTH 不同)
+func (m *I3dm) GetInstancesLength() int {
+	if v := m.FeatureTable.Data[I3DM_PROP_INSTANCES_LENGTH]; v != nil {
+		switch d := v.(type) {
+		case int:
+			return d
+		case int32:
+			return int(d)
+		case int64:
+			return int(d)
+		case float64:
+			return int(d)
+		}
+	}
+	return 0
+}
+
 func (m *I3dm) SetFeatureTable(view I3dmFeatureTableView) {
 	if m.FeatureTable.Header == nil {
 		m.FeatureTable.Header = make(map[string]interface{})
@@ -452,7 +487,7 @@ func (m *I3dm) Read(reader io.ReadSeeker) error {
 		return err
 	}
 
-	if err := m.BatchTable.Read(reader, m.GetHeader(), m.FeatureTable.GetBatchLength()); err != nil {
+	if err := m.BatchTable.Read(reader, m.GetHeader(), m.GetInstancesLength()); err != nil {
 		return err
 	}
 
@@ -464,7 +499,8 @@ func (m *I3dm) Read(reader io.ReadSeeker) error {
 			if _, err := io.ReadFull(reader, uri); err != nil {
 				return err
 			}
-			m.GltfUri = string(uri)
+			// URI 段含尾部对齐 padding (空格/零), 合法 URI 不含尾随空格 (转义为 %20)
+			m.GltfUri = strings.TrimRight(string(uri), "\x20\x00")
 		}
 	case 1:
 		var err1 error
@@ -484,7 +520,8 @@ func (m *I3dm) Write(writer io.Writer) error {
 
 	switch m.Header.GltfFormat {
 	case 0:
-		buf = createPaddingBytes([]byte(m.GltfUri), uint32(len(m.GltfUri)), 4, 0x20)
+		// 外链 URI: 8 字节对齐 (与 CalcSize 同口径, 3D Tiles 规范要求)
+		buf = createPaddingBytes([]byte(m.GltfUri), uint32(len(m.GltfUri)), 8, 0x20)
 	case 1:
 		var err1 error
 		if buf, err1 = getGltfBinary(m.Model, 8); err1 != nil {

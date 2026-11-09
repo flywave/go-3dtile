@@ -107,7 +107,10 @@ type Tile struct {
 	BoundingVolume      BoundingVolume         `json:"boundingVolume,omitempty"`
 	ViewerRequestVolume *BoundingVolume        `json:"viewerRequestVolume,omitempty"`
 	GeometricError      float64                `json:"geometricError"`
-	Refine              string                 `json:"refine"`
+	// 3D Tiles 1.0 规范键为 "refine" — 旧值 "refinement" 是无效键, Cesium
+	// 读不到 → 默认 REPLACE: 叶子细化时 b3dm 钢轨被子瓦片实例替换隐藏
+	// (2026-11-09 "岔道全面混乱" 三层乱象同源根因; 写/读两侧同时修复)
+	Refine string `json:"refine"`
 	Transform           *[16]float64           `json:"transform,omitempty"`
 	Children            []Tile                 `json:"children,omitempty"`
 	Extensions          map[string]interface{} `json:"extensions,omitempty"`

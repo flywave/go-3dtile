@@ -69,7 +69,8 @@ func calcGltfSize(doc *gltf.Document, paddingUnit uint32) int64 {
 	if err := enc.Encode(doc); err != nil {
 		return 0
 	}
-	return int64(calcPadding(w.Size, paddingUnit))
+	// calcPadding 返回对齐补齐量 (0..u-1), 总大小 = 本体 + 补齐 (与 getGltfBinary 同口径)
+	return int64(w.Size + calcPadding(w.Size, paddingUnit))
 }
 
 func getGltfBinary(doc *gltf.Document, paddingUnit uint32) ([]byte, error) {
